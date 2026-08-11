@@ -1,0 +1,4 @@
+secrets/
+*.p8
+.env
+target/

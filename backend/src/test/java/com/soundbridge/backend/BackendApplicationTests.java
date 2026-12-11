@@ -1,4 +1,4 @@
-package com.soundbrigre.backend;
+package com.soundbridge.backend;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;

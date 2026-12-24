@@ -18,7 +18,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private final String[] allowedOrigins;
 
-    public WebSocketConfig(@Value("${soundbridge.websocket.allowed-origins:http://localhost:5173}") String[] allowedOrigins) {
+    public WebSocketConfig(@Value("${soundbridge.websocket.allowed-origins:http://127.0.0.1:5173,http://localhost:5173}") String[] allowedOrigins) {
         this.allowedOrigins = allowedOrigins;
     }
 

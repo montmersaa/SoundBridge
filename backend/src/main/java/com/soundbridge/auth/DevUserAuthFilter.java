@@ -2,6 +2,7 @@ package com.soundbridge.auth;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -25,6 +26,14 @@ public class DevUserAuthFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String userId = request.getHeader(HEADER);
+        if ((userId == null || userId.isBlank()) && request.getCookies() != null) {
+            // Full-page navigations (the OAuth redirects) can't send headers, so also accept a cookie.
+            for (Cookie c : request.getCookies()) {
+                if (HEADER.equals(c.getName())) {
+                    userId = c.getValue();
+                }
+            }
+        }
         if (userId != null && !userId.isBlank() && SecurityContextHolder.getContext().getAuthentication() == null) {
             var auth = new UsernamePasswordAuthenticationToken(
                     userId, null, List.of(new SimpleGrantedAuthority("ROLE_USER")));

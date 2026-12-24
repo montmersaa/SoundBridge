@@ -11,5 +11,8 @@ export const PROVIDERS: { id: Provider; label: string }[] = [
   { id: 'YOUTUBE_MUSIC', label: 'YouTube Music' },
 ];
 
-/** How often the progress screen polls a running transfer. */
+/** How often the progress screen polls a running transfer when there is no live connection. */
 export const TRANSFER_POLL_MS = 1500;
+
+/** Safety-net polling while WebSocket updates are arriving. */
+export const TRANSFER_POLL_LIVE_MS = 10_000;

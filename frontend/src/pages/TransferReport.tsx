@@ -5,37 +5,7 @@ import { TransferSummaryCard } from '../components/transfer/TransferSummaryCard'
 import { UnmatchedTrackResolver } from '../components/transfer/UnmatchedTrackResolver';
 import { Loader } from '../components/common/Loader';
 import { ErrorBanner } from '../components/common/ErrorBanner';
-import type { TrackLine } from '../types/track';
-import { formatScore } from '../utils/formatters';
-
-function TrackTable({ tracks }: { tracks: TrackLine[] }) {
-  return (
-    <table className="tracks">
-      <thead>
-        <tr>
-          <th>Original</th>
-          <th>Added as</th>
-          <th>How</th>
-        </tr>
-      </thead>
-      <tbody>
-        {tracks.map((t) => (
-          <tr key={t.id}>
-            <td>
-              {t.sourceTitle} <span className="muted">— {t.sourceArtists}</span>
-            </td>
-            <td>
-              {t.targetTitle ?? t.targetTrackId} {t.targetArtists && <span className="muted">— {t.targetArtists}</span>}
-            </td>
-            <td className="muted small">
-              {t.status === 'RESOLVED' ? 'You picked' : t.method === 'ISRC' ? 'Exact (ISRC)' : `Similar ${formatScore(t.score)}`}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
+import { TrackList } from '../components/playlist/TrackList';
 
 export function TransferReport() {
   const { jobId, reset } = useTransferStore();
@@ -70,7 +40,7 @@ export function TransferReport() {
 
       <section>
         <h2>Added ({added.length})</h2>
-        {added.length > 0 ? <TrackTable tracks={added} /> : <p className="muted">Nothing was added.</p>}
+        {added.length > 0 ? <TrackList tracks={added} /> : <p className="muted">Nothing was added.</p>}
       </section>
 
       {data.skipped.length > 0 && (

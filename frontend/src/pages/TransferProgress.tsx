@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useTransferJob } from '../hooks/useTransferJob';
+import { useTransferSocket } from '../hooks/useTransferSocket';
 import { useTransferStore } from '../store/transferStore';
 import { TransferProgressBar } from '../components/transfer/TransferProgressBar';
 import { TransferSummaryCard } from '../components/transfer/TransferSummaryCard';
@@ -8,7 +9,8 @@ import { ErrorBanner } from '../components/common/ErrorBanner';
 
 export function TransferProgress() {
   const { jobId, goTo, reset } = useTransferStore();
-  const { data: job, error, refetch } = useTransferJob(jobId);
+  const live = useTransferSocket(jobId);
+  const { data: job, error, refetch } = useTransferJob(jobId, live);
 
   useEffect(() => {
     if (job?.status === 'COMPLETED') goTo('report');
@@ -31,7 +33,10 @@ export function TransferProgress() {
           </div>
         </>
       ) : (
-        <TransferProgressBar job={job} />
+        <>
+          <TransferProgressBar job={job} />
+          <p className="muted small">{live ? '● Live' : 'Checking for updates…'}</p>
+        </>
       )}
       <TransferSummaryCard job={job} />
     </main>

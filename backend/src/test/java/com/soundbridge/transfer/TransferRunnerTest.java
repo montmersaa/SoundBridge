@@ -4,10 +4,15 @@ import com.soundbridge.common.dto.Provider;
 import com.soundbridge.matching.MatchResult;
 import com.soundbridge.matching.MatchingService;
 import com.soundbridge.matching.NormalizedTrack;
+import com.soundbridge.notification.NotificationService;
 import com.soundbridge.provider.ProviderRegistry;
 import com.soundbridge.provider.StreamingProviderAdapter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.client.HttpClientErrorException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -30,6 +35,7 @@ class TransferRunnerTest {
     private StreamingProviderAdapter source;
     private StreamingProviderAdapter target;
     private MatchingService matching;
+    private NotificationService notifications;
     private TransferRunner runner;
     private TransferJob job;
     private final List<TransferTrack> savedTracks = new ArrayList<>();
@@ -43,7 +49,8 @@ class TransferRunnerTest {
         when(source.provider()).thenReturn(Provider.SPOTIFY);
         when(target.provider()).thenReturn(Provider.APPLE_MUSIC);
         matching = mock(MatchingService.class);
-        runner = new TransferRunner(jobs, tracks, new ProviderRegistry(List.of(source, target)), matching);
+        notifications = mock(NotificationService.class);
+        runner = new TransferRunner(jobs, tracks, new ProviderRegistry(List.of(source, target)), matching, notifications);
 
         job = new TransferJob();
         job.setId(UUID.randomUUID());
@@ -89,6 +96,10 @@ class TransferRunnerTest {
         assertThat(savedTracks).extracting(TransferTrack::getStatus).containsExactly(
                 TransferTrack.Status.MATCHED, TransferTrack.Status.NEEDS_REVIEW, TransferTrack.Status.UNMATCHED);
         assertThat(savedTracks.get(1).getCandidates()).extracting(TrackCandidate::trackId).containsExactly("B?");
+
+        ArgumentCaptor<Object> pushed = ArgumentCaptor.forClass(Object.class);
+        verify(notifications, times(5)).sendToUser(eq(USER), eq(NotificationService.TRANSFERS_QUEUE), pushed.capture());
+        assertThat(((TransferDtos.TransferJobResponse) pushed.getValue()).status()).isEqualTo(TransferJob.Status.COMPLETED);
     }
 
     @Test
@@ -101,6 +112,17 @@ class TransferRunnerTest {
         assertThat(job.getErrorMessage()).isEqualTo("Spotify is not connected");
         assertThat(job.getFinishedAt()).isNotNull();
         verify(target, never()).createPlaylist(any(), any(), any());
+        verify(notifications).sendToUser(eq(USER), any(), any()); // the failure is pushed too
+    }
+
+    @Test
+    void providerHttpErrorBodyIsNotShownToTheUser() {
+        when(source.getPlaylistTracks(USER, "pl-src")).thenThrow(HttpClientErrorException.create(
+                HttpStatus.FORBIDDEN, "Forbidden", HttpHeaders.EMPTY, "{\"secret\":\"internal detail\"}".getBytes(), null));
+
+        runner.run(job.getId());
+
+        assertThat(job.getErrorMessage()).isEqualTo("The music service returned an error (403).");
     }
 
     @Test

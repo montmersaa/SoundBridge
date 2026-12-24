@@ -3,16 +3,20 @@ package com.soundbridge.transfer;
 import com.soundbridge.matching.MatchResult;
 import com.soundbridge.matching.MatchingService;
 import com.soundbridge.matching.NormalizedTrack;
+import com.soundbridge.notification.NotificationService;
 import com.soundbridge.provider.ProviderRegistry;
 import com.soundbridge.provider.StreamingProviderAdapter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+
+import static com.soundbridge.notification.NotificationService.TRANSFERS_QUEUE;
 
 /**
  * Runs a transfer in the background: read source tracks, match each one, create the target
@@ -25,18 +29,23 @@ public class TransferRunner {
     private static final Logger log = LoggerFactory.getLogger(TransferRunner.class);
     /** Track rows are batch-inserted this many at a time, and job progress is saved with them. */
     static final int FLUSH_EVERY = 25;
+    private static final String JOB_401_MESSAGE =
+            "The music service rejected the login. Reconnect the account and start the transfer again.";
 
     private final TransferJobRepository jobs;
     private final TransferTrackRepository tracks;
     private final ProviderRegistry providers;
     private final MatchingService matching;
+    private final NotificationService notifications;
 
     public TransferRunner(TransferJobRepository jobs, TransferTrackRepository tracks,
-                          ProviderRegistry providers, MatchingService matching) {
+                          ProviderRegistry providers, MatchingService matching,
+                          NotificationService notifications) {
         this.jobs = jobs;
         this.tracks = tracks;
         this.providers = providers;
         this.matching = matching;
+        this.notifications = notifications;
     }
 
     @Async
@@ -58,6 +67,7 @@ public class TransferRunner {
             List<NormalizedTrack> sourceTracks = source.getPlaylistTracks(userId, job.getSourcePlaylistId());
             job.start(sourceTracks.size());
             job = jobs.save(job);
+            push(job);
 
             List<String> matchedIds = new ArrayList<>();
             List<TransferTrack> pending = new ArrayList<>(FLUSH_EVERY);
@@ -68,6 +78,7 @@ public class TransferRunner {
                     matchedIds.add(result.match().providerTrackId());
                 }
                 pending.add(TransferTrack.from(job.getId(), i, result));
+                push(job); // per track: the push is in-memory and cheap; the DB write is batched below
                 if (pending.size() == FLUSH_EVERY) {
                     job = flush(job, pending);
                 }
@@ -84,12 +95,26 @@ public class TransferRunner {
                 }
             }
             job.complete();
-            jobs.save(job);
+            push(jobs.save(job));
         } catch (RuntimeException e) {
             log.error("Transfer {} failed", jobId, e);
-            job.fail(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
-            jobs.save(job);
+            job.fail(failureMessage(e));
+            push(jobs.save(job));
         }
+    }
+
+    /** Never pass a provider's response body to the user; it's in the log above. */
+    static String failureMessage(RuntimeException e) {
+        if (e instanceof RestClientResponseException http) {
+            return http.getStatusCode().value() == 401
+                    ? JOB_401_MESSAGE
+                    : "The music service returned an error (" + http.getStatusCode().value() + ").";
+        }
+        return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+    }
+
+    private void push(TransferJob job) {
+        notifications.sendToUser(job.getUserId(), TRANSFERS_QUEUE, TransferDtos.TransferJobResponse.of(job));
     }
 
     private TransferJob flush(TransferJob job, List<TransferTrack> pending) {

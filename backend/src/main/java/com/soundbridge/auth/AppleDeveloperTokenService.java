@@ -22,18 +22,19 @@ public class AppleDeveloperTokenService {
 
     private final String teamId;
     private final String keyId;
-    private final PrivateKey privateKey;
+    private final String privateKeyPath;
+    private PrivateKey privateKey; // loaded on first use so the app can start without Apple configured
 
     private volatile String cachedToken;
     private volatile Instant cachedExpiry = Instant.EPOCH;
 
     public AppleDeveloperTokenService(
-            @Value("${soundbridge.apple.team-id}") String teamId,
-            @Value("${soundbridge.apple.key-id}") String keyId,
-            @Value("${soundbridge.apple.private-key-path}") String privateKeyPath) throws Exception {
+            @Value("${soundbridge.apple.team-id:}") String teamId,
+            @Value("${soundbridge.apple.key-id:}") String keyId,
+            @Value("${soundbridge.apple.private-key-path:}") String privateKeyPath) {
         this.teamId = teamId;
         this.keyId = keyId;
-        this.privateKey = loadPrivateKey(privateKeyPath);
+        this.privateKeyPath = privateKeyPath;
     }
 
     private ECPrivateKey loadPrivateKey(String path) throws Exception {
@@ -57,6 +58,17 @@ public class AppleDeveloperTokenService {
     public synchronized String getDeveloperToken() {
         if (cachedToken != null && Instant.now().isBefore(cachedExpiry)) {
             return cachedToken;
+        }
+        if (privateKey == null) {
+            if (teamId.isBlank() || keyId.isBlank() || privateKeyPath.isBlank()) {
+                throw new IllegalStateException(
+                        "Apple Music is not configured: set APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY_PATH");
+            }
+            try {
+                privateKey = loadPrivateKey(privateKeyPath);
+            } catch (Exception e) {
+                throw new IllegalStateException("Could not load Apple private key from " + privateKeyPath, e);
+            }
         }
 
         Instant now = Instant.now();

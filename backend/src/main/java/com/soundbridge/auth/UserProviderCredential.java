@@ -24,12 +24,10 @@ public class UserProviderCredential {
     @Column(nullable = false)
     private Provider provider;
 
-    @Lob
-    @Column(name = "access_token", nullable = false)
+    @Column(name = "access_token", nullable = false, columnDefinition = "text")
     private String accessToken;   // stored ENCRYPTED
 
-    @Lob
-    @Column(name = "refresh_token")
+    @Column(name = "refresh_token", columnDefinition = "text")
     private String refreshToken;  // stored ENCRYPTED, nullable (Apple has none)
 
     @Column

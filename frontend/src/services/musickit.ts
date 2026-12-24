@@ -1,21 +1,26 @@
-const BASE_URL = "http://localhost:8080";
+import { api } from './api';
 
-export async function connectAppleMusic(userId: string) {
-  const tokenRes = await fetch(`${BASE_URL}/api/auth/apple/developer-token`);
-  const { developerToken } = await tokenRes.json();
+interface MusicKitInstance {
+  authorize(): Promise<string>;
+}
 
-  // @ts-ignore - MusicKit loaded via CDN script tag in index.html
-  await window.MusicKit.configure({
-    developerToken,
-    app: { name: "SoundBridge", build: "1.0.0" },
-  });
+interface MusicKitGlobal {
+  configure(options: { developerToken: string; app: { name: string; build: string } }): Promise<MusicKitInstance>;
+  getInstance(): MusicKitInstance;
+}
 
-  // @ts-ignore
+declare global {
+  interface Window {
+    MusicKit?: MusicKitGlobal; // loaded from Apple's CDN in index.html
+  }
+}
+
+export async function connectAppleMusic(): Promise<void> {
+  if (!window.MusicKit) {
+    throw new Error('MusicKit has not loaded yet. Check your connection and try again.');
+  }
+  const { developerToken } = (await api.get<{ developerToken: string }>('/api/auth/apple/developer-token')).data;
+  await window.MusicKit.configure({ developerToken, app: { name: 'SoundBridge', build: '1.0.0' } });
   const musicUserToken = await window.MusicKit.getInstance().authorize();
-
-  await fetch(`${BASE_URL}/api/auth/apple/music-user-token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Debug-User-Id": userId },
-    body: JSON.stringify({ musicUserToken }),
-  });
+  await api.post('/api/auth/apple/music-user-token', { musicUserToken });
 }
